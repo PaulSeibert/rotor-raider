@@ -41,6 +41,11 @@ static UWORD s_pTileRowOffs[TILE + 1];  // tileset: bytes to a tile's row r (no 
 
 void scrollCreate(const tBitMap *pTiles) {
 	s_pRing = memAllocChipClear(PLANE_BYTES * SCROLL_PLANES);
+	if(!s_pRing) {   // (no sea to scroll: stop with a message, not a blit into the vectors)
+		agkPrint("AGK ERR out of chip RAM: scroller ring\n");
+		agkDebugFlush();
+		for(;;) continue;
+	}
 	UWORD uwRow = pTiles->BytesPerRow;   // interleaved: from a row to the next
 	s_uwTileMod = (UWORD)(uwRow - 2);
 	s_uwTilePlane = (UWORD)(pTiles->Planes[1] - pTiles->Planes[0]);
@@ -272,3 +277,7 @@ ULONG scrollTop(int16_t wCamX, int16_t wCamY, UWORD *pWrapLine, ULONG *pWrapAddr
 	*pWrapAddr = (ULONG)s_pRing + (UWORD)c;
 	return (ULONG)s_pRing + (UWORD)((r << 5) + (r << 4) + c);
 }
+
+#ifdef RR_PROBE
+const UBYTE *scrollRingProbe(void) { return s_pRing; }
+#endif

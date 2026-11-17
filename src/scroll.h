@@ -38,6 +38,7 @@ UWORD scrollDrainFor(UWORD uwCamStep);
  *  line where the ring wraps (PLAY_H or more: none) with plane 0's address
  *  there. Plane p is SCROLL_PLANE_BYTES * p further on. */
 ULONG scrollTop(int16_t wCamX, int16_t wCamY, UWORD *pWrapLine, ULONG *pWrapAddr);
+const UBYTE *scrollRingProbe(void);   // (RR_PROBE builds)
 UWORD scrollDelayBits(int16_t wCamX);   // BPLCON1's PF2 nibble, shifted into place
 #define SCROLL_PLANE_BYTES (SCROLL_RING + SCROLL_BW)   // the ring and its guard row
 

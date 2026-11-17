@@ -1,0 +1,24 @@
+# A BOB whose bitmap could not be made (no chip RAM left: F7 on the Desert Palms splash is the test
+# hook that makes the home arrow's BOB fail, as bobsCreate sees a bitmapCreate that gave 0) must be
+# reported (AGK ERR) and left undrawn. Its blit template is empty, and an empty one is a blit of size
+# 0, which the blitter reads as 64 words x 1024 rows: the erase blit of the first arrow drawn (the
+# gunship flying away from the carrier) cleared 128 KB of chip RAM, the frame buffer, the sea, the
+# HUD and the sprites among it. WinUAE (Paul): a play screen of plain sea with only the shadow and
+# the aiming brackets, at 46 fps. After the flight away the HUD and the sea must still be there.
+key 0x56
+wait 5
+wait-serial "AGK t0" 3000   # (the floppy loads run after the splash: seconds)
+expect-serial "AGK ERR no chip RAM for a BOB bitmap\nAGK bob=14"
+wait 10
+press fire 2
+wait-serial "theatre loaded=0"
+# (the theatre card first: a fresh press of fire skips it)
+wait 3
+press fire 1
+wait 40
+press up 200
+wait 20
+screenshot fly
+# the HUD: SCORE's label, in the copper's gold
+expect-color fly 1 229 0xFE5
+expect-no-dropped-frames

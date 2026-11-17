@@ -550,6 +550,18 @@ v1.3 tag is not touched.)
 - **Memory:** `expect-min-chip-free 64` (KB) on every profile. Chip: the PF1 buffers x2, the HUD x2,
   the tileset, sprite frames, the loaded theatre, and on 1 MB-chip machines two modules (141,108
   bytes) only if 64 KB stays free. The executable is ~340 KB (see section 4).
+  **Boot budget (1.5, found on WinUAE, Paul 2026-11-16):** WinUAE's A500 leaves 23 KB less chip free
+  than vAmiga's after the boot (111 KB against 134 KB at the end of `genericCreate`; fast RAM is full on
+  512K + 512K, so `bobs.bin`'s 51 KB unpacking buffer is chip RAM too). The BOBs (70 KB of bitmaps)
+  are made while that buffer lives, so the peak is ~122 KB: the splash picture (37 KB) is freed
+  first (the moment the fade-out ends, both lists black), which leaves the game working down to ~80-95 KB
+  free at the end of `genericCreate`, by how much of the executable lands in fast RAM (measured by
+  squeezing: 84 KB passes, 76 KB loses the last BOBs; WinUAE has 111). Every chip allocation is checked: the
+  boot's own (frame buffers, HUD, tiles, ring, sprites, copper blocks) stop with `AGK ERR out of chip
+  RAM: ...`; a BOB that cannot be made is reported (`AGK ERR no chip RAM for a BOB bitmap`, `AGK bob=N`)
+  and **never drawn** (an empty blit template is a blit of size 0 = 64 x 1024 words: 128 KB of chip RAM
+  cleared, the blank play screen). `tests/chipwinuae.agk` (F10 on the splash leaves 111 KB) and
+  `tests/bobmissing.agk` (F7: the home arrow's BOB fails) hold this.
 - **Kit techniques used:** `blitq`, `copw` (raw copper), `text`, `pack` (`agkLoadFile` for theatres,
   BOBs, logos and modules), `perf`, ACE's ptplayer with the sound `mod =` entries (`artist`, `license`,
   `disk = true`; effectively `modcredits`), our own scroller. Not used: `wavescript`, `longmap`,
@@ -667,3 +679,4 @@ disk is writable and keys are held in real time.)
 | v1.2 | 2026-11-12 | decided by Paul: release 1.5 adds a hall of fame saved to the floppy (top 5, GODMODE and the demo never count), an attract loop with a recorded Coral Reach demo, and a card before each theatre (map, carrier, factories, brief, route). Section 10.1; decisions 11-13; open question 6 closed except the ending |
 | v1.4 | 2026-11-13 | bug fix, no design change: a name typed with a digit ("K1 ") was saved but refused by the file's name check at the next boot, so the table fell back to the defaults; the check now takes 0-9 (kit `hiscore` technique fix). Also: the stick's repeat is every 8 frames (`HI_EDIT_REPEAT`), the spec said 9. Section 10.1; `tests/unit/test_logic.c` testDigitInitialsSurviveTheFile |
 | v1.5 | 2026-11-13 | decided by Paul: Esc in the hall-of-fame initials ends the entry at once and keeps the score with the initials so far (as the 30 s timeout does); it never discards the score and never quits from the entry. Section 10.1; kit technique `hiscore` the same; `tests/initialsesc.agk`, `tests/unit/test_logic.c` testInitialsEscKeepsTheScore |
+| v1.6 | 2026-11-16 | bug fix, no design change (WinUAE, Paul): on WinUAE's A500 the BOBs ran out of chip RAM (title logo missing; the home arrow, guns and missile BOBs unmade) and the first draw of an unmade BOB erased 128 KB of chip RAM: the play screen was plain sea with only the shadow and the aiming brackets, at 46 fps. The splash picture is freed before the BOBs, every chip allocation is checked, an unmade BOB is reported and not drawn. Section 11 (Memory); `tests/chipwinuae.agk`, `tests/bobmissing.agk` |

@@ -112,6 +112,19 @@ static UBYTE s_isSplash;         // the Desert Palms Software logo is showing
 static UBYTE s_ubAfterSplash;    // frames since it ended (its memory goes after 2)
 static UBYTE s_isReady;
 static UBYTE s_isScoresRead;     // deferredLoad has run
+static UBYTE s_isPointerBobFails;   // test hook (F7 on the splash): the home arrow's BOB is not made, as if chip RAM had run out
+
+// Chip RAM the game can't run without, and none left (a machine with less of it than the tests have: the
+// boot leaves WinUAE's A500 23 KB less than vAmiga's): say so on the serial log and stop, rather than
+// read and write through a null pointer (on a 68000 that is the exception vectors).
+static void chipFatal(const char *szWhat) {
+	agkPrint("AGK ERR out of chip RAM: ");
+	agkPrint(szWhat);
+	agkPrint("\n");
+	agkDebugFlush();
+	for(;;) continue;
+}
+#define CHIP_CHECK(p, szWhat) do { if(!(p)) chipFatal(szWhat); } while(0)
 __attribute__((noinline)) static void deferredLoad(void);     // the hall of fame and the other floppy loads, once, on the first game picture
 
 // The theatre card (the kit's missionmap): its picture, drawn once per theatre
@@ -143,7 +156,10 @@ static tBitMap *s_pChopShown[2][ART_CHOPPER_PARTS];     // what each buffer's li
 static void chopperCreate(void) {
 	for(UBYTE b = 0; b < 2; ++b) {
 		for(UBYTE f = 0; f < ART_CHOPPER_FRAMES; ++f)
-			for(UBYTE p = 0; p < ART_CHOPPER_PARTS; ++p) s_pChopFrames[b][f][p] = artChopperCreate(f, p);
+			for(UBYTE p = 0; p < ART_CHOPPER_PARTS; ++p) {
+				s_pChopFrames[b][f][p] = artChopperCreate(f, p);
+				CHIP_CHECK(s_pChopFrames[b][f][p], "gunship sprite");
+			}
 		for(UBYTE p = 0; p < ART_CHOPPER_PARTS; ++p) s_pChopShown[b][p] = s_pChopFrames[b][0][p];
 	}
 }
@@ -188,6 +204,7 @@ static void gunsCreate(void) {
 	for(UBYTE b = 0; b < 2; ++b) {
 		for(UBYTE c = 0; c < 4; ++c) {
 			s_pGunList[b][c] = memAllocChipClear(GUN_LIST_WORDS * 2);
+			CHIP_CHECK(s_pGunList[b][c], "gun sprite list");
 			for(UBYTE s = 0; s < GUN_SLOTS; ++s) s_pGunCached[b][c >> 1][s] = 0xFF;
 		}
 	}
@@ -514,6 +531,7 @@ __attribute__((noinline)) static void copperBuild(UBYTE ubBfr) {
 __attribute__((cold)) static void hudCopperCreate(void) {   // (art pilot: once, built for size)
 	for(UBYTE b = 0; b < 2; ++b) {
 		s_pHudCop[b] = memAllocChip(HUD_COP_CMDS * 4);
+		CHIP_CHECK(s_pHudCop[b], "HUD copper block");
 		tCw sW = {.p = s_pHudCop[b], .uwTop = s_pView->ubPosY, .isPast255 = 1};
 		cwMove(&sW, R_BPLCON0, BPLCON0_3);
 		cwMove(&sW, R_BPLCON1, 0);
@@ -631,9 +649,23 @@ static void bobAdd(UBYTE ubBob, tBitMap *pBm, tBitMap *pMask, UWORD uwW, UBYTE u
 // The BOBs from the floppy (disk/bobs.bin): each one's image and mask, built
 // into chip RAM the way agk's art.c does (a row: 3 planes' words, the mask's)
 static void bobsCreate(void) {
-	UBYTE *pBlob = memAllocFast(BOBS_BYTES);
-	if(agkLoadFile("bobs.bin.pk", pBlob, BOBS_BYTES) != BOBS_BYTES) agkPrint("AGK ERR can't load bobs.bin\n");
+	for(UWORD y = 0; y < FB_H; ++y) s_pFbRowOffs[y] = (UWORD)(y * FB_ROW_BYTES);   // (the card and the logo use it: first, whatever follows)
+	agkPrint("AGK stage bobsCreate begins\n");
+	agkMemReport();
+	UBYTE *pBlob = memAllocFast(BOBS_BYTES);   // (fast RAM is full on a 512K + 512K A500: this is chip RAM there)
+	if(!pBlob) {
+		agkPrint("AGK ERR no memory for bobs.bin: no BOBs\n");
+		return;   // (every BOB is absent: objectsQueue and logoQueue draw none)
+	}
+	if(agkLoadFile("bobs.bin.pk", pBlob, BOBS_BYTES) != BOBS_BYTES) {
+		agkPrint("AGK ERR can't load bobs.bin: no BOBs\n");
+		memFree(pBlob, BOBS_BYTES);
+		return;
+	}
 	agkPerfSkip();
+	agkPrint("AGK stage bobs blob loaded\n");
+	agkMemReport();
+	agkDebugFlush();
 	// The title logo first: it is by far the biggest (8.8 KB a bitmap) and the splash's picture is still
 	// in chip RAM, so by the 14th BOB the free pieces were too small for it on WinUAE's A500 (its
 	// bitmapCreate gave 0: no logo on the title). It has no mask bitmap: it goes onto a cleared buffer,
@@ -642,10 +674,15 @@ static void bobsCreate(void) {
 		UBYTE b = n == 0 ? BOB_LOGO : (n <= BOB_LOGO ? (UBYTE)(n - 1) : n);
 		const tBobFile *pF = &g_pBobFile[b];
 		UWORD uwRows = (UWORD)(pF->uwH * pF->uwFrames), uwWords = (UWORD)(pF->uwW >> 4);
-		tBitMap *pBm = bitmapCreate(pF->uwW, uwRows, 3, BMF_CLEAR | BMF_INTERLEAVED);
+		tBitMap *pBm = b == BOB_POINTER && s_isPointerBobFails ? 0 : bitmapCreate(pF->uwW, uwRows, 3, BMF_CLEAR | BMF_INTERLEAVED);
 		tBitMap *pMask = b == BOB_LOGO ? 0 : bitmapCreate(pF->uwW, uwRows, 3, BMF_CLEAR | BMF_INTERLEAVED);
 		if(!pBm || (b != BOB_LOGO && !pMask)) {
 			agkPrint("AGK ERR no chip RAM for a BOB bitmap\n");
+			agkState("bob", b);
+			agkState("rows", uwRows);
+			agkEnd();
+			agkMemReport();
+			agkDebugFlush();   // (serial channel: the bitmapDestroy below switches the OS on, which would cut the line)
 			bitmapDestroy(pBm);
 			bitmapDestroy(pMask);
 			s_pBobBm[b] = s_pBobMask[b] = 0;
@@ -674,7 +711,6 @@ static void bobsCreate(void) {
 		}
 	}
 	if(t >= TPL_MAX) agkPrint("AGK ERR too many BOB frames: raise TPL_MAX\n");
-	for(UWORD y = 0; y < FB_H; ++y) s_pFbRowOffs[y] = (UWORD)(y * FB_ROW_BYTES);
 }
 
 __attribute__((noinline)) static void erasesQueue(UBYTE ubBfr) {
@@ -756,6 +792,9 @@ __attribute__((noinline)) static void objectsQueue(UBYTE ubBfr) {
 	for(UBYTE i = n; i--; ++pD) {
 		UBYTE b = pD->bob;
 		if(b == BOB_TYPES) continue;          // a gun on a sprite
+		// No bitmap (no chip RAM for it: bobsCreate said so): its template is empty, and an empty one is a
+		// blit of size 0, which the blitter reads as 64 x 1024 words: it erased 128 KB of chip RAM
+		if(!s_pBobBm[b]) continue;
 		WORD x = pD->x + FB_X0, y = pD->y;
 		// the buffer's margins hold anything partly off the sides; the top and
 		// bottom clip by skipping (a BOB is rarely half off there for long)
@@ -803,6 +842,10 @@ static ULONG s_ulSongStart;     // timerGet() when s_ubSong started
 
 static void rotorCreate(UBYTE isBurst) {
 	s_pRotorWave = memAllocChip(ROTOR_SAMPLES);
+	if(!s_pRotorWave) {
+		agkPrint("AGK ERR no chip RAM for the rotor's sound: no rotor\n");   // (rotorUpdate leaves channel 0 to the music)
+		return;
+	}
 	UWORD uwLfsr = 0x1D2B;
 	WORD wLow = 0, wLow2 = 0;
 	for(UWORD i = 0; i < ROTOR_SAMPLES; ++i) {
@@ -822,6 +865,10 @@ static void rotorCreate(UBYTE isBurst) {
 		// the chop fading away over 0.68 s (it starts at full: the gunship
 		// lifting off or setting down, then the music takes over)
 		s_pBurstWave = memAllocChip(BURST_SAMPLES);
+		if(!s_pBurstWave) {
+			agkPrint("AGK ERR no chip RAM for the take-off chop\n");   // (playSounds skips the burst without it)
+			return;
+		}
 		UWORD j = 0;
 		for(UWORD i = 0; i < BURST_SAMPLES; ++i) {
 			WORD wEnv = (WORD)(64 - (WORD)(mulw((WORD)i, 64) / BURST_SAMPLES));
@@ -861,6 +908,7 @@ static void rotorOwn(UBYTE isOwn) {
 static UBYTE s_isPaused;
 
 __attribute__((noinline)) static void rotorUpdate(void) {
+	if(!s_pRotorWave) return;
 	const tGame *g = &s_sGame;
 	const tChopper *c = &g->chop;
 	UBYTE isOwn = 0, ubFade = ROTOR_FADE;
@@ -893,7 +941,7 @@ __attribute__((noinline)) static void rotorUpdate(void) {
 
 static void rotorDestroy(void) {
 	rotorOwn(0);
-	memFree(s_pRotorWave, ROTOR_SAMPLES);
+	if(s_pRotorWave) memFree(s_pRotorWave, ROTOR_SAMPLES);
 	if(s_pBurstWave) memFree(s_pBurstWave, BURST_SAMPLES);
 }
 
@@ -1902,6 +1950,8 @@ static void deferredLoad(void) {
 	rotorCreate(isDog70);
 
 	musicFor(s_sGame.state);
+	agkPrint("AGK stage after deferredLoad\n");
+	agkMemReport();
 	agkPerfSkip();
 }
 
@@ -1918,15 +1968,24 @@ void genericCreate(void) {
 		TAG_DONE);
 	s_pVPort = vPortCreate(0, TAG_VPORT_VIEW, s_pView, TAG_VPORT_BPP, 6, TAG_DONE);
 
-	for(UBYTE b = 0; b < 2; ++b) s_pFb[b] = bitmapCreate(FB_W, FB_H, FB_BPP, BMF_CLEAR | BMF_INTERLEAVED);
-	for(UBYTE b = 0; b < 2; ++b) s_pHud[b] = bitmapCreate(HUD_W, HUD_H, FB_BPP, BMF_CLEAR | BMF_INTERLEAVED);
+	for(UBYTE b = 0; b < 2; ++b) {
+		s_pFb[b] = bitmapCreate(FB_W, FB_H, FB_BPP, BMF_CLEAR | BMF_INTERLEAVED);
+		CHIP_CHECK(s_pFb[b], "frame buffer");
+	}
+	for(UBYTE b = 0; b < 2; ++b) {
+		s_pHud[b] = bitmapCreate(HUD_W, HUD_H, FB_BPP, BMF_CLEAR | BMF_INTERLEAVED);
+		CHIP_CHECK(s_pHud[b], "HUD");
+	}
 	s_pBlankChip = memAllocChipClear(16);
+	CHIP_CHECK(s_pBlankChip, "blank sprite");
 	s_pTiles = artTilesCreate();
+	CHIP_CHECK(s_pTiles, "tiles");
 	scrollCreate(s_pTiles);
 	fontInit();
 	hudInit();
 	for(UBYTE y = 0; y < HUD_H; ++y) s_pMiniRowOffs[y] = (UWORD)(y * HUD_ROW_BYTES);
 	s_pMiniChip = memAllocChipClear(MINI_CHIP_BYTES);
+	CHIP_CHECK(s_pMiniChip, "minimap");
 	chopperCreate();
 	gunsCreate();
 	// (the BOBs are read from the floppy on the splash's second picture: deferredLoad)
@@ -1972,6 +2031,8 @@ void genericCreate(void) {
 	colorsStatic();
 	splashShow();
 	agkDebugAsync(1);
+	agkPrint("AGK stage after genericCreate\n");
+	agkMemReport();
 }
 
 // ------------------------------------------------------------ the frame ---
@@ -2050,6 +2111,26 @@ __attribute__((noinline)) static void reportState(void) {
 		if(g->demo) agkPrint("AGK demo\n");
 		else agkPrint("AGK demo over\n");
 	}
+#ifdef RR_PROBE
+	if(!(g->frame & 15)) {
+		const UWORD *pF = (const UWORD *)(s_pFb[0]->Planes[0]);
+		ULONG ulFb = 0, ulRing = 0, ulHud = 0, ulBob = 0;
+		for(UWORD i = 0; i < 2048; ++i) ulFb += pF[i * 4];
+		const UWORD *pR = (const UWORD *)scrollRingProbe();
+		for(UWORD i = 0; i < 2048; ++i) ulRing += pR[i];
+		const UWORD *pH = (const UWORD *)(s_pHud[0]->Planes[0]);
+		for(UWORD i = 0; i < 512; ++i) ulHud += pH[i];
+		const UWORD *pB = (const UWORD *)(s_pTpl[0][0].pA);
+		for(UWORD i = 0; i < 64; ++i) ulBob += pB[i];
+		agkState("probe dma", g_pCustom->dmaconr & 0x7FFF);
+		agkState("ena", g_pCustom->intenar);
+		agkState("fbsum", (LONG)ulFb);
+		agkState("ringsum", (LONG)ulRing);
+		agkState("hudsum", (LONG)ulHud);
+		agkState("bobsum", (LONG)ulBob);
+		agkEnd();
+	}
+#endif
 	if(!(g->frame & 15) || g->frame <= 3) {
 		agkState("frame", g->frame);
 		agkState("x", g->chop.x);
@@ -2094,6 +2175,18 @@ __attribute__((noinline)) static void reportState(void) {
 	}
 }
 
+// Test hooks, keys on the Desert Palms splash (tests/chipwinuae.agk, bobmissing.agk):
+//   F10  takes chip RAM away until 111 KB are free: WinUAE's A500, where the boot leaves 23 KB less
+//        chip than in vAmiga (134 KB at the end of genericCreate). Never given back.
+//   F7   the home arrow's BOB fails to be made, as if chip RAM had run out for it (bobsCreate)
+static void chipSqueeze(ULONG ulKb) {
+	ULONG ulFree = memGetFreeChipSize(), ulKeep = ulKb << 10;
+	if(ulFree > ulKeep && memAllocChip(ulFree - ulKeep)) {
+		agkPrint("AGK chip squeezed\n");
+		agkMemReport();
+	}
+}
+
 void genericProcess(void) {
 	agkPerfBegin();
 	s_ulFrameVbl = timerGet();
@@ -2108,7 +2201,11 @@ void genericProcess(void) {
 	tInput sIn;
 	readInput(&sIn);
 	if(s_isSplash) {
+		if(keyUse(KEY_F10)) chipSqueeze(111);
+		if(keyUse(KEY_F7)) s_isPointerBobFails = 1;
+		UBYTE isSplashWas = s_isSplash;
 		s_isSplash = splashProcess(sIn.fire || keyCheck(KEY_RETURN));
+		if(isSplashWas && !s_isSplash) agkPerfSkip();   // (the picture's memFree asks the OS: this picture is long)
 		agkPerfEnd();
 		while(timerGet() - s_ulFrameVbl < 1) continue;
 		if(!s_isReady) {

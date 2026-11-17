@@ -130,7 +130,10 @@ static void listFade(UBYTE b, UBYTE ubLevel) {
 UBYTE splashCreate(UBYTE ubViewPosY, const void *pBlankChip) {
 	s_isOn = 0;
 	s_pData = memAllocChip(DPS_LOGO_BYTES);
-	if(!s_pData) return 0;
+	if(!s_pData) {
+		agkPrint("AGK ERR no chip RAM for the splash picture: no splash\n");
+		return 0;
+	}
 	if(agkLoadFile("dpslogo.bin.pk", s_pData, DPS_LOGO_BYTES) != DPS_LOGO_BYTES) {
 		memFree(s_pData, DPS_LOGO_BYTES);
 		s_pData = 0;
@@ -140,6 +143,11 @@ UBYTE splashCreate(UBYTE ubViewPosY, const void *pBlankChip) {
 		for(UBYTE c = 0; c < 16; ++c) s_pFade[l][c] = (UBYTE)((c * l + FADE_STEPS / 2) / FADE_STEPS);
 	for(UBYTE b = 0; b < 2; ++b) {
 		s_pList[b] = memAllocChip(COP_COUNT * sizeof(tCopCmd));
+		if(!s_pList[b]) {
+			agkPrint("AGK ERR no chip RAM for the splash's copper list: no splash\n");
+			splashDestroy();
+			return 0;
+		}
 		listWrite(s_pList[b], ubViewPosY, pBlankChip);
 		listFade(b, 0);
 	}
@@ -179,8 +187,13 @@ UBYTE splashProcess(UBYTE isSkip) {
 		}
 		else if(s_ubLevel) --s_ubLevel;
 		else if(!s_ubListLevel[0] && !s_ubListLevel[1]) {
-			// black, both lists: the game's copper list can take over
+			// black, both lists: the game's copper list can take over. The picture's 37 KB go back to the
+			// chip RAM now (the lists still point at them, but every colour of both is black): the BOBs
+			// are made next, and with the bobs.bin blob in chip RAM too (fast RAM is full on a 512K + 512K
+			// A500) they need all of it on WinUAE's A500, 23 KB short of vAmiga's
 			s_isOn = 0;
+			if(s_pData) memFree(s_pData, DPS_LOGO_BYTES);
+			s_pData = 0;
 			agkPrint("AGK splash done\n");
 			return 0;
 		}

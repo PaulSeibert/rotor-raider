@@ -1,0 +1,30 @@
+# WinUAE's A500 leaves 23 KB less chip RAM than vAmiga's after the boot (111 KB against 134 KB at the
+# end of genericCreate). F10 on the Desert Palms splash is the test hook that takes chip RAM away until
+# 111 KB are free (main.c chipSqueeze). The BOBs load after it: the bobs.bin blob sits in chip RAM
+# while the BOB bitmaps are made (fast RAM is full on a 512K+512K A500), so with the splash's picture
+# still allocated the last BOBs (the home arrow, the guns, the missile) had no chip left. A BOB with no
+# bitmap had an empty blit template, and the first time one was drawn (the arrow, once the gunship
+# flew away from the carrier) its erase blit had size 0, which the blitter reads as 64 words x 1024
+# rows: 128 KB of chip RAM cleared, the frame buffer, the sea, the HUD and the sprites among it.
+# The play screen was then plain sea with only the shadow and the aiming brackets (WinUAE, Paul).
+# Here: every BOB loads (no AGK ERR) and the HUD and the gunship are still there after a flight away
+# from the carrier, when the arrow is drawn.
+key 0x59
+wait 5
+expect-serial "AGK chip squeezed"
+wait-serial "AGK t0" 3000   # (the floppy loads run after the splash: seconds)
+wait 10
+press fire 2
+wait-serial "theatre loaded=0"
+# (the theatre card first: a fresh press of fire skips it)
+wait 3
+press fire 1
+wait 40
+press up 200
+wait 20
+screenshot fly
+# the HUD: SCORE's label, the copper's gold, and the carrier bar's frame
+expect-color fly 1 229 0xFE5
+expect-no-serial "AGK ERR"
+expect-no-dropped-frames
+expect-min-chip-free 64
