@@ -634,18 +634,30 @@ static void bobsCreate(void) {
 	UBYTE *pBlob = memAllocFast(BOBS_BYTES);
 	if(agkLoadFile("bobs.bin.pk", pBlob, BOBS_BYTES) != BOBS_BYTES) agkPrint("AGK ERR can't load bobs.bin\n");
 	agkPerfSkip();
-	for(UBYTE b = 0; b < BOB_TYPES; ++b) {
+	// The title logo first: it is by far the biggest (8.8 KB a bitmap) and the splash's picture is still
+	// in chip RAM, so by the 14th BOB the free pieces were too small for it on WinUAE's A500 (its
+	// bitmapCreate gave 0: no logo on the title). It has no mask bitmap: it goes onto a cleared buffer,
+	// so a plain copy of the image draws the same pixels.
+	for(UBYTE n = 0; n < BOB_TYPES; ++n) {
+		UBYTE b = n == 0 ? BOB_LOGO : (n <= BOB_LOGO ? (UBYTE)(n - 1) : n);
 		const tBobFile *pF = &g_pBobFile[b];
 		UWORD uwRows = (UWORD)(pF->uwH * pF->uwFrames), uwWords = (UWORD)(pF->uwW >> 4);
 		tBitMap *pBm = bitmapCreate(pF->uwW, uwRows, 3, BMF_CLEAR | BMF_INTERLEAVED);
-		tBitMap *pMask = bitmapCreate(pF->uwW, uwRows, 3, BMF_CLEAR | BMF_INTERLEAVED);
+		tBitMap *pMask = b == BOB_LOGO ? 0 : bitmapCreate(pF->uwW, uwRows, 3, BMF_CLEAR | BMF_INTERLEAVED);
+		if(!pBm || (b != BOB_LOGO && !pMask)) {
+			agkPrint("AGK ERR no chip RAM for a BOB bitmap\n");
+			bitmapDestroy(pBm);
+			bitmapDestroy(pMask);
+			s_pBobBm[b] = s_pBobMask[b] = 0;
+			continue;
+		}
 		const UWORD *pSrc = (const UWORD *)(pBlob + pF->ulOffs);
 		for(UWORD y = 0; y < uwRows; ++y) {
 			for(UBYTE p = 0; p < 3; ++p) {
 				UWORD *pDst = (UWORD *)(pBm->Planes[p] + (ULONG)y * pBm->BytesPerRow);
 				for(UWORD w = 0; w < uwWords; ++w) pDst[w] = *pSrc++;
 			}
-			for(UBYTE p = 0; p < 3; ++p) {
+			for(UBYTE p = 0; p < 3 && pMask; ++p) {
 				UWORD *pDst = (UWORD *)(pMask->Planes[p] + (ULONG)y * pMask->BytesPerRow);
 				for(UWORD w = 0; w < uwWords; ++w) pDst[w] = pSrc[w];
 			}
@@ -658,7 +670,7 @@ static void bobsCreate(void) {
 	for(UBYTE b = 0; b < BOB_TYPES; ++b) {
 		s_pTplFirst[b] = t;
 		for(UBYTE f = 0; f < g_pBobFrames[b] && t < TPL_MAX; ++f, ++t) {
-			agkBlitBob(s_pTpl[t], s_pBobBm[b], s_pBobMask[b], g_pBobW[b], g_pBobH[b], f, FB_PLANE_BYTES);
+			if(s_pBobBm[b]) agkBlitBob(s_pTpl[t], s_pBobBm[b], s_pBobMask[b], g_pBobW[b], g_pBobH[b], f, FB_PLANE_BYTES);
 		}
 	}
 	if(t >= TPL_MAX) agkPrint("AGK ERR too many BOB frames: raise TPL_MAX\n");
@@ -681,7 +693,7 @@ __attribute__((noinline)) static void erasesQueue(UBYTE ubBfr) {
 static tAgkBlitArea s_pLogoArea[2];
 
 static void logoQueue(UBYTE ubBfr) {
-	UBYTE isTitle = s_sGame.state == GS_TITLE;
+	UBYTE isTitle = s_sGame.state == GS_TITLE && s_pBobBm[BOB_LOGO];   // (no bitmap: no logo, and no blit from nothing)
 	if(isTitle == s_pLogoShown[ubBfr]) return;
 	s_pLogoShown[ubBfr] = isTitle;
 	s_pLogoIn[ubBfr] = 0;
