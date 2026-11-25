@@ -422,6 +422,26 @@ right.
   then is a short fading chop at take-off and landing on the gunship's side's effect channel. Before 1.4
   the rotor kept channel 2 all game and dog70 lost its loudest voice (the analog string pad, sounding
   86% of the song, measured by `sound/tools/mod_voices.py`). The module itself is unchanged.
+- **Rotor channel claim (v1.7, bug fix, no design change).** The rotor is hand-driven on channel 0 and
+  `rotorUpdate` writes only its period and volume, but ptplayer must know the channel is taken. ptplayer's
+  automatic channel choice for an effect (`ptplayerSfxPlay` with `PTPLAYER_SFX_CHANNEL_ANY`, which
+  `soundPlay` uses for every effect) does not keep to the music-only mask (`SFX_MASK`, `sfx_channels`):
+  with no song in the air (a 512K-chip A500, or M off) every channel ranks the same and the 4th effect at
+  once took channel 0; when that effect ended the channel went on looping its samples and the rotor never
+  came back (**measured on the build before the claim**, a500 and a1200 with M, on the deck and flying:
+  6 of 6 windows not the rotor, the loop's autocorrelation 0.05-0.20 against 1.0, rms 0.2-0.4 of the
+  rotor's; **two busy pictures were enough**, the game's cap of two effects a picture limits what one
+  picture asks for, not how many overlap: a bomb, its boom, a missile and a hit within 0.3 s are four).
+  With dog70 in the air the bug did not occur (the recording after 60 pictures of effects is
+  bit-identical to the control's). Now whenever the rotor owns channel 0 it is also claimed in ptplayer
+  as a looped effect of the highest priority (`ptplayerSfxPlayLooped`, volume 0: `rotorUpdate` sets it),
+  released with `ptplayerSfxStopOnChannel` when the channel goes back to the music, and claimed again
+  after `soundMusicStop` (`ptplayerStop` frees every channel's claim). Effects then use channels 1-3
+  (with every effect channel busy the next one is dropped, not misplaced; in an 8-deep train with dog70 the effects' rms is 14% lower than before). Every rotor number, the 1200-sample wave and the
+  hand-over at 59 s are unchanged. Tests: `tests/chanclaim.agk` (debug key Ctrl+L, F: 60 pictures of two
+  effects, on the deck) and `tests/chanclaimfly.agk` (Ctrl+L, V: two pictures, flying), both with the music
+  off, checked by `sound/tools/check_rotor_back.py` on the recording (`expect-sound` alone passes on the
+  bug); the other keys: G the same near the middle of the screen, N one picture.
 - **Music:** one tune per state. Title: *dog68* (credited, below) or our own march `theme.mml` on a
   512K-chip A500; in the air: *dog70* or nothing (no music on a 512K-chip A500, by policy); `fanfare`
   for a theatre cleared and victory; `gameover`. The modules are loaded into chip RAM at boot only if
@@ -617,6 +637,7 @@ disk is writable and keys are held in real time.)
 | feature | what proves it | who | state |
 |---|---|---|---|
 | **stereo effect panning by ear** | on speakers or headphones in WinUAE or a real Amiga: a flak burst on the left of the screen is heard on the left (Paula 0 and 3 left, 1 and 2 right), one on the right on the right, the middle on either; fly a circle round a gun and hear it move | Paul | **unproven** (vAmiga records mono; `testSfxPanning` checks only the channel choice; measured: 19 left, 13 right, 29 middle in a 44 s fight) |
+| **the rotor after a heavy fight (v1.7)** | WinUAE with 512K chip (or M off): in the air in the middle of a fight (bombs, booms, missiles, flak, the gun at once) the rotor's chop never disappears for good: after the last explosion it is back within a second at the same pitch; the same with 1 MB chip and dog70 | Paul | **unproven by ear** (vAmiga: `check_rotor_back.py` 0.97-1.0 after 60 pictures of effects; bug 0.05-0.20) |
 | **dog70's strings returning at 61 s** | on a 1 MB-chip machine (WinUAE with 1 MB chip) in the air for 70 s: the rotor loops on channel 0 and the music has no string chords until ~61 s; the rotor fades out over ~1 s at ~59 s; from 61 s all four voices play and the take-off and landing chop is short; no click at the hand-over | Paul | **unproven** (the timing is derived from the module and `mod_voices.py`; nobody has listened across the boundary) |
 | 1 MB-chip music load on real hardware | A500+, A600 or A1200 (or WinUAE): the modules load at boot with 64 KB left; the title shows the credits page; the music plays; on 512K chip, the march and no music in the air | Paul | unproven on real hardware |
 | AA gun tell readable in play (**hardest now 12 frames**) | played: the barrels' glow is noticed before the round on a real display, at each skill; at skill 5 the 12-frame warning is enough to move | Paul playtest in WinUAE | unproven by a person |
@@ -673,6 +694,7 @@ disk is writable and keys are held in real time.)
 
 | version | date | change |
 |---|---|---|
+| v1.7 | 2026-11-24 | bug fix, no design change (found by the kit's survey after Rotor Rescue's HQ sound bug, then measured): with no song in the air a pile of effects (4 at once) took the rotor's Paula channel 0 for good; the rotor is now claimed in ptplayer as a looped effect. Section 9 "Rotor channel claim"; debug keys Ctrl+L then F/G/V/N; `tests/chanclaim.agk`, `tests/chanclaimfly.agk`, `sound/tools/check_rotor_back.py` |
 | v1.0 | 2026-11-11 | retroactive: the game as it is at `main` 2804254 (v1.4); the approved art, the HUD and the jet-camping fix are noted as landing |
 | v1.1 | 2026-11-11 | decided by Paul: the hardest AA tell 8 -> 12 frames (table as it plays 24 / 20 / 16 / 16 / 12: Paul asked for 14 on skill 4, quantised to the guns' 4-frame cadence); interceptor missiles get a tell (16 frames on normal, scaled the same, a jet flash and a lock-on beep, aborted when the jet leaves the screen); the README download table follows the version. Landed and described as landed: the pilot art, the restyled HUD with a working minimap (merge 25cbff5), the jet break-off near decks (8b897e5), the key latch (d8fe879). The carrier duplicate-draw report: open, not reproduced in vAmiga. Pacing re-measured on the jet-tell build: threat mean 0.62 / 0.96 / 1.33 (was 0.64 / 1.02 / 1.35), shots fired a minute 29 / 44 / 66 (was 30 / 46 / 67), rest beats 9 / 8 / 8 (was 12 / 10 / 9) |
 | v1.3 | 2026-11-12 | requirement, decided by Paul (the DPS polish baseline, all DPS Amiga games): the hall of fame's initials can be typed on the Amiga keyboard, alone or mixed with the stick; the game's own keys (P, M, Ctrl+L, Esc, B, Space as fire) are off while the entry is up. Section 10.1; kit technique `hiscore` (Keyboard entry); `tests/initials.agk`, `tests/unit/test_logic.c` testInitialsTyped |

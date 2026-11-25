@@ -828,12 +828,21 @@ __attribute__((noinline)) static void objectsQueue(UBYTE ubBfr) {
 // back. From then on it's a short fading chop on an effect channel at take-off
 // and landing, and the song keeps all four voices.
 
+// The channel is also CLAIMED in ptplayer (SPEC section 9, rotor channel claim) whenever the rotor owns it: the
+// rotor is a looped "effect" of the highest priority there, so ptplayer's automatic choice of a channel for an
+// effect (soundPlay) can never pick it. Without the claim, the 4th effect at once (no song in the air: the
+// stale per-channel counts rank every channel the same, and the choice ignores the music-only mask
+// SFX_MASK) took channel 0, and when it ended ptplayer left the channel looping the effect's samples: the
+// rotor never came back. ptplayer's own looped effects skip the first word of the sample (the idle word): the
+// wave starts 2 bytes in. rotorUpdate still writes only the period and the volume.
 #define ROTOR_CHANNEL 0
 #define ROTOR_SAMPLES 1200
+#define ROTOR_ALLOC (ROTOR_SAMPLES + 2)
 #define DOG70_VOICE0_FREE 2950  // VBLs from dog70's start: its voice 0 comes in at 3072 ticks (~3067 VBLs)
 #define ROTOR_FADE 64           // VBLs fading out before channel 0 goes back to the music
 #define BURST_SAMPLES 8000      // the take-off/landing chop: 0.68 s at period 300 (1 MB chip only)
-static BYTE *s_pRotorWave;      // chip RAM
+static BYTE *s_pRotorWave;      // chip RAM: an idle word, then the loop
+static tPtplayerSfx s_sRotorSfx;
 static BYTE *s_pBurstWave;      // chip RAM (with dog70 only)
 static tPtplayerSfx s_pBurst[2];   // take-off (higher), landing
 static UBYTE s_isRotorOwner;    // channel 0 is the rotor's: ptplayer leaves it alone
@@ -841,11 +850,15 @@ static UBYTE s_isMusicOn = 1, s_ubSong = 0xFF;
 static ULONG s_ulSongStart;     // timerGet() when s_ubSong started
 
 static void rotorCreate(UBYTE isBurst) {
-	s_pRotorWave = memAllocChip(ROTOR_SAMPLES);
+	s_pRotorWave = memAllocChipClear(ROTOR_ALLOC);
 	if(!s_pRotorWave) {
 		agkPrint("AGK ERR no chip RAM for the rotor's sound: no rotor\n");   // (rotorUpdate leaves channel 0 to the music)
 		return;
 	}
+	BYTE *pLoop = s_pRotorWave + 2;
+	s_sRotorSfx.pData = (UWORD *)s_pRotorWave;
+	s_sRotorSfx.uwWordLength = ROTOR_ALLOC / 2;
+	s_sRotorSfx.uwPeriod = 300;
 	UWORD uwLfsr = 0x1D2B;
 	WORD wLow = 0, wLow2 = 0;
 	for(UWORD i = 0; i < ROTOR_SAMPLES; ++i) {
@@ -859,7 +872,7 @@ static void rotorCreate(UBYTE isBurst) {
 		WORD wEnv = uwPhase < 40 ? (WORD)(uwPhase * 3) : (WORD)(120 - ((uwPhase - 40) >> 2));
 		if(wEnv < 8) wEnv = 8;
 		WORD v = (WORD)((wLow2 * wEnv) >> 5);
-		s_pRotorWave[i] = (BYTE)(v > 127 ? 127 : v < -128 ? -128 : v);
+		pLoop[i] = (BYTE)(v > 127 ? 127 : v < -128 ? -128 : v);
 	}
 	if(isBurst) {
 		// the chop fading away over 0.68 s (it starts at full: the gunship
@@ -872,7 +885,7 @@ static void rotorCreate(UBYTE isBurst) {
 		UWORD j = 0;
 		for(UWORD i = 0; i < BURST_SAMPLES; ++i) {
 			WORD wEnv = (WORD)(64 - (WORD)(mulw((WORD)i, 64) / BURST_SAMPLES));
-			s_pBurstWave[i] = (BYTE)(mulw(s_pRotorWave[j], wEnv) >> 6);
+			s_pBurstWave[i] = (BYTE)(mulw(pLoop[j], wEnv) >> 6);
 			if(++j == ROTOR_SAMPLES) j = 0;
 		}
 		s_pBurstWave[0] = s_pBurstWave[1] = 0;
@@ -884,6 +897,13 @@ static void rotorCreate(UBYTE isBurst) {
 	}
 }
 
+// The rotor's claim on channel 0 in ptplayer (a looped effect of the highest priority; ptplayer starts the
+// channel on its next tick: wave, length, period, volume 0, and rotorUpdate writes the period and volume)
+static void rotorClaim(void) {
+	if(!s_pRotorWave) return;
+	ptplayerSfxPlayLooped(&s_sRotorSfx, ROTOR_CHANNEL, 0);
+}
+
 // Channel 0 to the rotor (ptplayer leaves it), or back to the music
 static void rotorOwn(UBYTE isOwn) {
 	if(isOwn == s_isRotorOwner) return;
@@ -893,13 +913,11 @@ static void rotorOwn(UBYTE isOwn) {
 	g_pCustom->dmacon = DMAF_AUD0 << ROTOR_CHANNEL;
 	if(isOwn) {
 		ptplayerSetChannelsForPlayer(0xF & ~(1 << ROTOR_CHANNEL));
-		pAud->ac_ptr = (UWORD *)s_pRotorWave;
-		pAud->ac_len = ROTOR_SAMPLES / 2;
-		pAud->ac_per = 300;
-		g_pCustom->dmacon = DMAF_SETCLR | (DMAF_AUD0 << ROTOR_CHANNEL);
+		rotorClaim();
 		agkPrint("AGK rotor on channel 0\n");
 	}
 	else {
+		ptplayerSfxStopOnChannel(ROTOR_CHANNEL);   // (the claim ends: the channel idles, then the music's)
 		ptplayerSetChannelsForPlayer(0xF);
 		agkPrint("AGK channel 0 back to the music\n");
 	}
@@ -941,7 +959,7 @@ __attribute__((noinline)) static void rotorUpdate(void) {
 
 static void rotorDestroy(void) {
 	rotorOwn(0);
-	if(s_pRotorWave) memFree(s_pRotorWave, ROTOR_SAMPLES);
+	if(s_pRotorWave) memFree(s_pRotorWave, ROTOR_ALLOC);
 	if(s_pBurstWave) memFree(s_pBurstWave, BURST_SAMPLES);
 }
 
@@ -961,7 +979,10 @@ static void musicFor(UBYTE ubState) {
 	if(!s_isMusicOn) ubSong = 0xFF;
 	if(ubSong == s_ubSong) return;
 	s_ubSong = ubSong;
-	if(ubSong == 0xFF) soundMusicStop();
+	if(ubSong == 0xFF) {
+		soundMusicStop();
+		if(s_isRotorOwner) rotorClaim();   // (ptplayerStop frees every channel's effect claim, the rotor's too)
+	}
 	else soundMusicStart(ubSong);
 	s_ulSongStart = timerGet();
 }
