@@ -1,0 +1,29 @@
+# The same, flying, with the least that did it: Ctrl+L, V is two pictures of two effects (four at once).
+# sound/tools/check_rotor_back.py build/agk/<profile>/chanclaimfly/audio.wav
+wait-serial "AGK t0" 3000   # (the floppy loads run after the splash: seconds)
+press fire 2
+wait-serial "theatre loaded=0"
+# (the theatre card first: a fresh press of fire skips it)
+wait 3
+press fire 1
+wait 24
+# music off: the rotor alone on Paula (a 1 MB-chip machine has dog70 in the air otherwise)
+key 0x37
+wait 30
+expect-serial "AGK music switched off"
+press up 30
+wait 200
+mark idle
+wait 30
+mark idle_end
+# Ctrl+L, V
+key 0x63
+key 0x28
+wait 5
+key 0x34
+wait-serial "AGK fxtrain end"
+wait 60
+mark after
+wait 90
+mark after_end
+expect-serial "AGK sfx bigboom"

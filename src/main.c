@@ -1830,7 +1830,8 @@ static const UBYTE s_pDigitKeys[6] = {KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5};
 #define KL_JUMP 8                     // 9
 #define KL_HISCORE 16                 // H: read the hall of fame's file again (tests)
 #define KL_END 32                     // E: end the game now (tests)
-static UBYTE s_ubKeysLatched, s_ubDigitLatched;   // KL_*; the digit + 1 (0: none)
+#define KL_FX 64                      // F, G, V, N: a train of effects (fxTrainStart; tests/chanclaim.agk)
+static UBYTE s_ubKeysLatched, s_ubDigitLatched, s_ubFxLatched;   // KL_*; the digit + 1 (0: none)
 
 static void keysLatch(void) {
 	if(s_sGame.state == GS_ENTRY) return;   // (typing the initials: P, M, 9, E... are letters then, not the game's keys)
@@ -1840,7 +1841,37 @@ static void keysLatch(void) {
 	if(keyUse(KEY_9)) s_ubKeysLatched |= KL_JUMP;
 	if(keyUse(KEY_H)) s_ubKeysLatched |= KL_HISCORE;
 	if(keyUse(KEY_E)) s_ubKeysLatched |= KL_END;
+	if(keyUse(KEY_F)) { s_ubKeysLatched |= KL_FX; s_ubFxLatched = 1; }
+	if(keyUse(KEY_G)) { s_ubKeysLatched |= KL_FX; s_ubFxLatched = 2; }
+	if(keyUse(KEY_V)) { s_ubKeysLatched |= KL_FX; s_ubFxLatched = 3; }
+	if(keyUse(KEY_N)) { s_ubKeysLatched |= KL_FX; s_ubFxLatched = 4; }
 	for(UBYTE d = 0; d < 6; ++d) if(keyUse(s_pDigitKeys[d])) s_ubDigitLatched = (UBYTE)(d + 1);
+}
+
+// (testing) the worst case of effects at once, for the rotor's channel: FX_TRAIN pictures, in each two
+// events (the game's own cap: sfxAt plays at most two a picture), so that 0.1-0.5 s long effects pile up
+// 4-8 deep: pairs on both sides of the screen, or both near the middle (any effect channel). tests/chanclaim.agk
+#define FX_TRAIN 60
+static UBYTE s_ubFxTrain, s_isFxMiddle, s_ubFxLen;
+static const ULONG s_pFxA[] = {EV_BIGBOOM, EV_BOOM, EV_MISSILE, EV_BOMB};
+static const ULONG s_pFxB[] = {EV_HIT, EV_LOCKON, EV_FLAK, EV_CANNON};
+
+// F: 60 pictures, pairs on both sides; G: the same near the middle; V: two pictures (four effects at
+// once); N: one picture (two effects)
+static void fxTrainStart(UBYTE ubKind) {
+	s_ubFxLen = s_ubFxTrain = ubKind == 4 ? 1 : ubKind == 3 ? 2 : FX_TRAIN;
+	s_isFxMiddle = ubKind == 2;
+	agkPrint("AGK fxtrain start\n");
+}
+
+// before playSounds: this picture's events
+static void fxTrainEvents(void) {
+	if(!s_ubFxTrain) return;
+	UBYTE i = (UBYTE)(s_ubFxLen - s_ubFxTrain);
+	WORD wMid = (WORD)(s_sGame.camX + SCREEN_W / 2);
+	logicEventAt(&s_sGame, s_pFxA[i & 3], s_isFxMiddle ? wMid : (WORD)(wMid - 100));
+	logicEventAt(&s_sGame, s_pFxB[(i >> 2) & 3], s_isFxMiddle ? wMid : (WORD)(wMid + 100));
+	if(!--s_ubFxTrain) agkPrint("AGK fxtrain end\n");
 }
 
 static void skillKeys(void) {
@@ -1853,7 +1884,7 @@ static void skillKeys(void) {
 		return;
 	}
 	UBYTE ubKeys = s_ubKeysLatched, ubDigit = s_ubDigitLatched;
-	s_ubKeysLatched &= (UBYTE)~(KL_SKILL | KL_JUMP | KL_HISCORE | KL_END);
+	s_ubKeysLatched &= (UBYTE)~(KL_SKILL | KL_JUMP | KL_HISCORE | KL_END | KL_FX);
 	s_ubDigitLatched = 0;
 	if(ubKeys & KL_SKILL) s_ubSkillKeyWait = 100;
 	if(!s_ubSkillKeyWait) return;
@@ -1863,6 +1894,11 @@ static void skillKeys(void) {
 		s_ubSkillKeyWait = 0;
 		scoresLoad();
 		agkPerfSkip();
+		return;
+	}
+	if(ubKeys & KL_FX) {
+		s_ubSkillKeyWait = 0;
+		fxTrainStart(s_ubFxLatched);
 		return;
 	}
 	if(ubKeys & KL_END) {
@@ -2249,6 +2285,7 @@ void genericProcess(void) {
 	if(!s_isPaused) {
 		logicUpdate(&s_sGame, &sIn);
 		if(ubStateBefore == GS_ENTRY && s_sGame.state != GS_ENTRY) hiKeyFlush();   // (an Esc behind another key isn't a quit)
+		fxTrainEvents();
 		playSounds(ubStateBefore);
 		// a theatre starting: this picture clears the title and the next sets
 		// the theatre out (s_ubSkipFrames); the meter counts neither

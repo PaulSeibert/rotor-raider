@@ -1,0 +1,31 @@
+# The rotor loop survives any number of effects at once. ptplayer's automatic channel choice
+# (PTPLAYER_SFX_CHANNEL_ANY, which soundPlay uses) ignores the music-only mask, so with no song in the air
+# (a 512 KB-chip A500, or M) the 4th effect at once took the hand-driven rotor's Paula channel 0 and the
+# channel kept looping it: the rotor never came back (Rotor Rescue's HQ bug, 2026-11-24; SPEC section 9).
+# Ctrl+L, F: 60 pictures of two effects each (the game's cap), left and right: up to 8 at once, on the deck.
+# The audio check is sound/tools/check_rotor_back.py build/agk/<profile>/chanclaim/audio.wav
+wait-serial "AGK t0" 3000   # (the floppy loads run after the splash: seconds)
+press fire 2
+wait-serial "theatre loaded=0"
+# (the theatre card first: a fresh press of fire skips it)
+wait 3
+press fire 1
+wait 24
+# music off: the rotor alone on Paula (a 1 MB-chip machine has dog70 in the air otherwise)
+key 0x37
+wait 30
+expect-serial "AGK music switched off"
+mark idle
+wait 30
+mark idle_end
+# Ctrl+L, F
+key 0x63
+key 0x28
+wait 5
+key 0x23
+wait-serial "AGK fxtrain end"
+wait 60
+mark after
+wait 90
+mark after_end
+expect-serial "AGK sfx bigboom"
