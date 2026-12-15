@@ -462,6 +462,30 @@ right.
   channels. A looped effect (the rotor) normally takes a channel from a 4-voice module; here it takes
   the one voice the song leaves silent for 61 s, then steps aside (a deliberate compromise).
 
+### 9.1 Pinball Fantasies apply-next audit (2026-12-14, music lane)
+
+Source: the music-study repo's `studies/pinball-fantasies-apply-next.md` (items 1-6; read from the user's own disks, nothing
+heard). Our rules stay: music on channels 0-2 where the rotor allows, channel 3 and 1 for effects (section 9 above), original
+or credited music only, no shipped music content changed by this audit (the parked "2b" theme is not wired here). Costs are
+estimates unless marked measured; "frame points" are percent of one 50 Hz frame on an A500.
+
+| item | state in Rotor Raider | verdict | cost | risk |
+|---|---|---|---|---|
+| 1. mode music as positions in one order list, one (position, repeat, priority) call | one tune per game state, chosen by `musicFor`; `ptplayerLoadMod(mod, samples, startPos)` can start at any position but resets speed and tempo, so a switch is a restart; no mode music exists (dog70 plays the same eight run-in and six loop positions in every theatre and in every danger) | **needs content** (a mode section inside a module or a second module) **and** a small wrapper; deferred | wrapper ~50 lines, no steady frame cost; a restart is a one-frame ptplayer start (unmeasured); content on a 1 MB-chip machine only (64 KB chip rule) | the rotor's hand-over at 59 s (`DOG70_VOICE0_FREE`) is timed from the song start: any switch inside dog70's first 8 positions breaks the rotor's channel 0 |
+| 2. jingle priority tiers (two at 250-255, a group at 190-230, a tail at 10-120) | effects already have six tiers (crash 6 ... cannon 1, section 9); the only jingles are `fanfare`, `gameover` and the theatre `start` effect: three, chosen by state, never overlapping (the card, entry and title states let a running song play on) | **done as far as three jingles need it; not applicable** until a game has more than about six | none | none |
+| 3. run-in of 9-16 positions into a short loop | **done by dog70**: eight silent-voice-0 run-in positions (about 61 s) into a six-position loop (positions 8-13); dog68's loop was not studied here | **done (content)** | none | none |
+| 4. per-world row clock of 6-8 frames per row | all three theatres share dog70 at its own speed; `ptplayerLoadMod` resets speed to 6 and ACE's ptplayer has no speed setter, so a per-theatre speed needs either a different module (shipped content) or a patch in ptplayer's assembly | **needs content**; the patch would be **needs amiga-hw**; deferred | content: a module per theatre (about 50-65 KB chip each); patch: assembly | tempo change mid-song is audible; the rotor timing above |
+| 5. player-reachable music switch (M) and pause (P) | **done**: M toggles music in every state but the initials entry, P pauses in play (`KL_MUSIC`, `KL_PAUSE`, tests `chanclaim` for M, `initials` and `initialsesc` for both keys being ignored in the entry). **Gap found by this audit:** a pause shows nothing (the picture just stops) and is not announced anywhere in the game; M is mentioned only on the music-credits title page of 1 MB-chip machines | **built (this branch):** a PAUSED line in play | no steady cost; one line laid out once per pause (about 15 raster lines, 5% of one frame: the code comment's figure for a line laid out, not measured here); no chip, about 100 bytes of code | the line sits over the map: it must clear cleanly on resume (proved by a screenshot after P again) |
+| 6. high scores as a small file written back to the disk | **done in 1.5**: `raiderscores`, 56 bytes (magic, five entries, checksum), top 5, saved through AmigaDOS with the write-protect check, keyboard initials, Esc keeps the score (section 10.1) | **done** | none | none |
+
+**Built here (item 5):** while the game is paused in play the screen shows `PAUSED` in the message font, and
+`P: CONTINUE  M: MUSIC ON/OFF` under it; both go when play resumes. The music is not paused (a pause keeps the
+tune going, as before; the rotor is silent, as before). Prove it: `tests/pause.agk` (red on the build before the line:
+no text pixels while paused). Not decided here: pausing the music too (no change to what a player hears).
+
+**Deferred (nothing loosened):** items 1 and 4 wait for a content decision (a mode or per-theatre section: Paul) and, for
+item 4, an assembly patch (amiga-hw). Items 2, 3 and 6 need nothing.
+
 ## 10. Presentation
 
 | item | state |
@@ -694,6 +718,7 @@ disk is writable and keys are held in real time.)
 
 | version | date | change |
 |---|---|---|
+| v1.8 | 2026-12-14 | music lane audit of the Pinball Fantasies apply-next items 1-6 (section 9.1): five of six are done, content or hardware; a PAUSED line in play (item 5 gap). No change to the music, the channel policy or any limit |
 | v1.7 | 2026-11-24 | bug fix, no design change (found by the kit's survey after Rotor Rescue's HQ sound bug, then measured): with no song in the air a pile of effects (4 at once) took the rotor's Paula channel 0 for good; the rotor is now claimed in ptplayer as a looped effect. Section 9 "Rotor channel claim"; debug keys Ctrl+L then F/G/V/N; `tests/chanclaim.agk`, `tests/chanclaimfly.agk`, `sound/tools/check_rotor_back.py` |
 | v1.0 | 2026-11-11 | retroactive: the game as it is at `main` 2804254 (v1.4); the approved art, the HUD and the jet-camping fix are noted as landing |
 | v1.1 | 2026-11-11 | decided by Paul: the hardest AA tell 8 -> 12 frames (table as it plays 24 / 20 / 16 / 16 / 12: Paul asked for 14 on skill 4, quantised to the guns' 4-frame cadence); interceptor missiles get a tell (16 frames on normal, scaled the same, a jet flash and a lock-on beep, aborted when the jet leaves the screen); the README download table follows the version. Landed and described as landed: the pilot art, the restyled HUD with a working minimap (merge 25cbff5), the jet break-off near decks (8b897e5), the key latch (d8fe879). The carrier duplicate-draw report: open, not reproduced in vAmiga. Pacing re-measured on the jet-tell build: threat mean 0.62 / 0.96 / 1.33 (was 0.64 / 1.02 / 1.35), shots fired a minute 29 / 44 / 66 (was 30 / 46 / 67), rest beats 9 / 8 / 8 (was 12 / 10 / 9) |
