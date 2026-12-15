@@ -1,0 +1,51 @@
+# The PAUSED line over land (SPEC 9.1): tests/pause.agk proves it over the sea; this
+# flies Coral Reach's middle island (the route of tests/scroll.agk) and pauses over its
+# east coast, over its inland and over its south coast, to look at the text on each.
+# Text pen $FEC at the P of PAUSED (136,139) and the P of P: CONTINUE (40,151).
+wait-serial "AGK t0" 3000   # (the floppy loads run after the splash: seconds)
+wait 10
+press fire 2
+wait-serial "theatre loaded=0"
+wait 3
+press fire 1
+wait 24
+hold up
+wait 150
+release
+press left 13
+hold up
+wait 90
+screenshot fly_coast
+key 0x19
+expect-serial "AGK paused"
+wait 40
+screenshot pause_coast
+expect-color pause_coast 136 139 0xFEC
+expect-color pause_coast 40 151 0xFEC
+key 0x19
+expect-serial "AGK resumed"
+release
+press left 21
+hold up
+wait 60
+screenshot fly_inland
+key 0x19
+wait 40
+screenshot pause_inland
+expect-color pause_inland 136 139 0xFEC
+expect-color pause_inland 40 151 0xFEC
+key 0x19
+wait 5
+release
+press left 21
+hold up
+wait 90
+screenshot fly_south
+key 0x19
+wait 40
+screenshot pause_south
+expect-color pause_south 136 139 0xFEC
+expect-color pause_south 40 151 0xFEC
+key 0x19
+wait 20
+expect-no-serial "AGK ERR"

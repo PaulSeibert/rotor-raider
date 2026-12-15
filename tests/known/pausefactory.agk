@@ -1,0 +1,127 @@
+# KNOWN DEFECT (not run by agk test; see the proof report): by a factory's AA gun the paused
+# picture changes from one picture to the next: PAUSED and the gunship's shadow come and go and the
+# M of M: MUSIC is lost. Unpaused, the same place is steady. Run with
+#   agk run -s ... or copy to tests/ and agk test --only pausefactory; look at f00..f15.
+wait-serial "AGK t0" 3000   # (the floppy loads run after the splash: seconds)
+wait 10
+press fire 2
+wait-serial "theatre loaded=0"
+wait 3
+press fire 1
+wait 24
+key 0x63
+key 0x28
+wait 5
+key 0x0A
+wait 30
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+wait-serial "state=3" 900
+wait 60
+wait-serial "theatre loaded=1" 600
+wait 60
+press fire 1
+wait 40
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+key 0x19
+wait 30
+wait 1
+screenshot f00
+wait 1
+screenshot f01
+wait 1
+screenshot f02
+wait 1
+screenshot f03
+wait 1
+screenshot f04
+wait 1
+screenshot f05
+wait 1
+screenshot f06
+wait 1
+screenshot f07
+wait 1
+screenshot f08
+wait 1
+screenshot f09
+wait 1
+screenshot f10
+wait 1
+screenshot f11
+wait 1
+screenshot f12
+wait 1
+screenshot f13
+wait 1
+screenshot f14
+wait 1
+screenshot f15

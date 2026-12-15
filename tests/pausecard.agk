@@ -1,0 +1,29 @@
+# P outside play does nothing (title, theatre card: their screenshots show no PAUSED), and P in the middle of the card's wipe
+# (SPEC 9.1, proof pass 2026-12-15): the play starts a few pictures after the card's fire; the
+# card's picture is wiped strip by strip for 36 pictures. Paused 3 pictures in, PAUSED is
+# typed over the wipe's remains; P again and the card's remains and the lines are gone.
+wait-serial "AGK t0" 3000   # (the floppy loads run after the splash: seconds)
+wait 10
+key 0x19
+wait 10
+screenshot title_p
+press fire 2
+wait-serial "theatre loaded=0"
+wait 100
+key 0x19
+wait 20
+screenshot card_p
+expect-serial "state=8"
+press fire 1
+wait-serial "state=1" 60
+key 0x19
+expect-serial "AGK paused"
+wait 40
+screenshot wipe_paused
+expect-color wipe_paused 136 139 0xFEC
+expect-color wipe_paused 40 151 0xFEC
+key 0x19
+expect-serial "AGK resumed"
+wait 60
+screenshot wipe_resumed
+expect-no-serial "AGK ERR"

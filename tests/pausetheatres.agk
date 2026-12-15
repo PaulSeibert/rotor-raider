@@ -1,0 +1,230 @@
+# The PAUSED line in every theatre (SPEC 9.1, proof pass 2026-12-15): the first picture of each
+# theatre's play (over the carrier and its sea) and, in Coral Reach, by the first factory (over
+# land: GODMODE jumps there). Text pen $FEC at the P of PAUSED (136,139) and the P of
+# P: CONTINUE (40,151). Between the theatres the factories are cleared as tests/theatres.agk does
+# (3, 4 and 5 bombs a factory). By Ember Flats' and Frostline's factories the paused picture is
+# unstable beside an AA gun: tests/known/pausefactory.agk (not run by agk test).
+wait-serial "AGK t0" 3000   # (the floppy loads run after the splash: seconds)
+wait 10
+press fire 2
+wait-serial "theatre loaded=0"
+wait 3
+press fire 1
+wait 24
+key 0x63
+key 0x28
+wait 5
+key 0x0A
+wait 30
+screenshot fly_coral_start
+key 0x19
+wait 2
+expect-serial "AGK paused"
+wait 40
+screenshot pause_coral_start
+expect-color pause_coral_start 136 139 0xFEC
+expect-color pause_coral_start 40 151 0xFEC
+key 0x19
+wait 20
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+screenshot fly_coral_factory
+key 0x19
+wait 2
+expect-serial "AGK paused"
+wait 40
+screenshot pause_coral_factory
+expect-color pause_coral_factory 136 139 0xFEC
+expect-color pause_coral_factory 40 151 0xFEC
+key 0x19
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+wait-serial "state=3" 900
+wait 60
+wait-serial "theatre loaded=1" 600
+wait 60
+press fire 1
+wait 40
+screenshot fly_ember_start
+key 0x19
+wait 2
+expect-serial "AGK paused"
+wait 40
+screenshot pause_ember_start
+expect-color pause_ember_start 136 139 0xFEC
+expect-color pause_ember_start 40 151 0xFEC
+key 0x19
+wait 20
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+wait-serial "state=3" 900
+wait 60
+wait-serial "theatre loaded=2" 600
+wait 60
+press fire 1
+wait 40
+screenshot fly_frost_start
+key 0x19
+wait 2
+expect-serial "AGK paused"
+wait 40
+screenshot pause_frost_start
+expect-color pause_frost_start 136 139 0xFEC
+expect-color pause_frost_start 40 151 0xFEC
+key 0x19
+wait 20
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+expect-no-serial "AGK ERR"

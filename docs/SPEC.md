@@ -483,6 +483,20 @@ estimates unless marked measured; "frame points" are percent of one 50 Hz frame 
 tune going, as before; the rotor is silent, as before). Prove it: `tests/pause.agk` (red on the build before the line:
 no text pixels while paused). Not decided here: pausing the music too (no change to what a player hears).
 
+**Proof pass (2026-12-15, headless vAmiga on all four profiles; WinUAE not run):** `tests/pausemap.agk` (Coral Reach's middle
+island: east coast, inland, south coast), `tests/pausetheatres.agk` (the first picture of Coral Reach, Ember Flats and
+Frostline over the carrier's sea, and Coral Reach's first factory over land) and `tests/pausecard.agk` (P on the title and on the
+theatre card does nothing; P three pictures into the card's wipe types the lines over the wipe's remains) check the text pen
+`$FEC` with `expect-color` and keep goldens. Read off the pictures: the text is readable over every background (Coral Reach sea
+and jungle, Ember Flats sand and dark sea, Frostline's snow and night sea): the font has its own dark shadow, so no change to the
+pen or the lines was needed. Two things the pictures show, **not fixed** (a rendering question, see the proof report; needs
+amiga-hw): (1) beside an AA gun (the first factory of Ember Flats and of Frostline, a little in Coral Reach's) the paused picture
+is not steady from one picture to the next: PAUSED and the gunship's shadow come and go and the M of `M:` is lost
+(`tests/known/pausefactory.agk`, not run by `agk test`; unpaused the same place is steady); (2) the gunship, when the camera lags
+it (flying south), can sit on PAUSED and hide a letter: the key line stays whole. The HUD's message line stops mid-word if the
+pause comes in the first pictures of a play (it is typed by the game's frame counter, which a pause stops). No limit, tuning or
+byte of game code changed by this pass.
+
 **Deferred (nothing loosened):** items 1 and 4 wait for a content decision (a mode or per-theatre section: Paul) and, for
 item 4, an assembly patch (amiga-hw). Items 2, 3 and 6 need nothing.
 
@@ -718,6 +732,7 @@ disk is writable and keys are held in real time.)
 
 | version | date | change |
 |---|---|---|
+| v1.9 | 2026-12-15 | the PAUSED line proved over land and in every theatre (section 9.1 proof pass): three new scenarios with goldens, two display findings recorded and handed to amiga-hw; no game change |
 | v1.8 | 2026-12-14 | music lane audit of the Pinball Fantasies apply-next items 1-6 (section 9.1): five of six are done, content or hardware; a PAUSED line in play (item 5 gap). No change to the music, the channel policy or any limit |
 | v1.7 | 2026-11-24 | bug fix, no design change (found by the kit's survey after Rotor Rescue's HQ sound bug, then measured): with no song in the air a pile of effects (4 at once) took the rotor's Paula channel 0 for good; the rotor is now claimed in ptplayer as a looped effect. Section 9 "Rotor channel claim"; debug keys Ctrl+L then F/G/V/N; `tests/chanclaim.agk`, `tests/chanclaimfly.agk`, `sound/tools/check_rotor_back.py` |
 | v1.0 | 2026-11-11 | retroactive: the game as it is at `main` 2804254 (v1.4); the approved art, the HUD and the jet-camping fix are noted as landing |
