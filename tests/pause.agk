@@ -1,0 +1,29 @@
+# P pauses the game in play and the picture says so (SPEC 9.1, item 5 of the
+# Pinball Fantasies apply-next list): PAUSED and the two keys, centred under the
+# gunship; P again plays on and the lines go. Before the line the picture just stopped.
+# (text pen $FEC; the sea under it $026)
+wait-serial "AGK t0" 3000   # (the floppy loads run after the splash: seconds)
+wait 10
+press fire 2
+wait-serial "theatre loaded=0"
+# (the theatre card first: a fresh press of fire skips it)
+wait 3
+press fire 1
+wait 60
+screenshot flying
+expect-color flying 136 139 0x026
+key 0x19
+expect-serial "AGK paused"
+wait 40
+screenshot paused
+# the P of PAUSED (its stem) and the P of P: CONTINUE
+expect-color paused 136 139 0xFEC
+expect-color paused 40 151 0xFEC
+key 0x19
+expect-serial "AGK resumed"
+wait 40
+screenshot resumed
+# the lines are gone: the sea again where the letters were
+expect-color resumed 136 139 0x026
+expect-color resumed 40 151 0x026
+expect-no-serial "AGK ERR"

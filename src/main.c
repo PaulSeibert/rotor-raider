@@ -1236,7 +1236,8 @@ static UWORD msgKey(const tGame *g, UBYTE ubBfr) {
 		case GS_SCORES: return (UWORD)(0x6000 | s_ubDiskStatus << 4 | g->newRank);
 		case GS_ENTRY: return (UWORD)(0x7000 | (g->frame & 0xFFF));
 		default: return (UWORD)(g->state << 12 | g->steer << 4 | g->theatre << 2 |
-			(g->state == GS_TITLE ? ((g->frame >> 5) & 1) | (titleCreditsPage(g) << 1) : 0));
+			(g->state == GS_TITLE ? ((g->frame >> 5) & 1) | (titleCreditsPage(g) << 1) : 0) |
+			(g->state == GS_PLAY && s_isPaused));   // (the pause's two lines, SPEC 9.1)
 	}
 }
 
@@ -1339,6 +1340,13 @@ __attribute__((noinline)) static void msgPrepare(UBYTE ubBfr) {
 			pText[2] = szB;
 			n = 0; strCat(szC, &n, "RANK: "); strCat(szC, &n, logicRank(g->score));
 			pText[3] = szC;
+			break;
+		case GS_PLAY:
+			// P: the picture stops, and says so (the keys are SPEC 9 / 9.1)
+			if(s_isPaused) {
+				pText[2] = "PAUSED";
+				pText[3] = "P: CONTINUE   M: MUSIC ON/OFF";
+			}
 			break;
 		default:
 			break;
