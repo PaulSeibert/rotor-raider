@@ -20,8 +20,10 @@ key 0x19
 expect-serial "AGK paused"
 wait 40
 screenshot pause_coast
-expect-color pause_coast 136 139 0xFEC
-expect-color pause_coast 40 151 0xFEC
+# (the gunship sits on lines 2-3 here, flying south ahead of the camera: since the pause fix the
+# lines go lower, y 170 and 190, and PAUSED is whole; before, the gunship hid a letter: PA_SED)
+expect-color pause_coast 136 173 0xFEC
+expect-color pause_coast 40 193 0xFEC
 key 0x19
 expect-serial "AGK resumed"
 release
