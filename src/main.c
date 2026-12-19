@@ -925,7 +925,10 @@ static void rotorOwn(UBYTE isOwn) {
 
 static UBYTE s_isPaused;
 static UBYTE s_ubPauseLine;   // the first of the pause's two message lines (pauseLineFor)
-static UBYTE s_ubPauseStill;  // paused pictures in a row drawn whole with nothing to type (2: leave it)
+static UBYTE s_ubPauseStill;  // paused pictures so far, up to 2 (2: both buffers hold the frozen objects)
+// The pause's lines are laid out once the picture holds still (two pictures, 40 ms, after P): then
+// nothing is erased under them and no BOB crosses them again, so they're typed once and kept
+static inline UBYTE pauseShows(void) { return s_isPaused && s_ubPauseStill >= 2; }
 
 __attribute__((noinline)) static void rotorUpdate(void) {
 	if(!s_pRotorWave) return;
@@ -1255,7 +1258,7 @@ static UWORD msgKey(const tGame *g, UBYTE ubBfr) {
 		case GS_ENTRY: return (UWORD)(0x7000 | (g->frame & 0xFFF));
 		default: return (UWORD)(g->state << 12 | g->steer << 4 | g->theatre << 2 |
 			(g->state == GS_TITLE ? ((g->frame >> 5) & 1) | (titleCreditsPage(g) << 1) : 0) |
-			(g->state == GS_PLAY && s_isPaused ? 1 | s_ubPauseLine << 8 : 0));   // (the pause's two lines, SPEC 9.1)
+			(g->state == GS_PLAY && pauseShows() ? 1 | s_ubPauseLine << 8 : 0));   // (the pause's two lines, SPEC 9.1)
 	}
 }
 
@@ -1361,7 +1364,7 @@ __attribute__((noinline)) static void msgPrepare(UBYTE ubBfr) {
 			break;
 		case GS_PLAY:
 			// P: the picture stops, and says so (the keys are SPEC 9 / 9.1)
-			if(s_isPaused) {
+			if(pauseShows()) {
 				pText[s_ubPauseLine] = "PAUSED";
 				pText[s_ubPauseLine + 1] = "P: CONTINUE   M: MUSIC ON/OFF";
 			}
@@ -2322,11 +2325,11 @@ void genericProcess(void) {
 	skillKeys();
 	if(s_sGame.wantTheatre != 0xFF) theatreLoad(s_sGame.wantTheatre);
 	UBYTE ubBfr = backBuffer();
-	// A pause whose lines are laid out in both buffers changes nothing on screen: after one whole
-	// picture of each buffer with nothing left to type, the play area is left as it is - no erase,
-	// no BOBs, no letters redrawn over them. Before, a paused picture by a factory took 101-116% of
-	// a frame (more than play), so the next one was drawn into the buffer on show and PAUSED, the
-	// shadow and the M of M: came and went (SPEC 9.1, tests/pausefactory.agk)
+	// A pause holds still: its first two pictures draw the frozen objects into both buffers, and from
+	// then on the play area is left as it is - no erase, no BOBs, no letters redrawn over them; the
+	// pause's lines are laid out then (pauseShows) and typed on top of what's there. Before, a paused picture by a factory took
+	// 101-116% of a frame (more than play), so the next one was drawn into the buffer on show and
+	// PAUSED, the shadow and the M of M: came and went (SPEC 9.1, tests/pausefactory.agk, pauseload.agk)
 	UBYTE isStill = s_isPaused && s_ubPauseStill >= 2;
 	hudUpdate(ubBfr);
 	if(isStill) agkBlitqReset();
@@ -2375,9 +2378,9 @@ void genericProcess(void) {
 	agkBlitqFinish();
 	if(isMini) miniUpdate(ubBfr);
 	if(s_sGame.state == GS_CARD && !s_pCardLit[ubBfr] && s_sGame.wantTheatre == 0xFF && !mmCardWiping(&s_sGame.card)) cardShow(ubBfr);
-	else if(!isStill) msgUpdate(ubBfr);   // (not both in one picture)
-	// still: both buffers drawn whole once with nothing left to type (this one now; the other the picture before)
-	if(!s_isPaused || s_pMsgPending[0] || s_pMsgPending[1]) s_ubPauseStill = 0;
+	else msgUpdate(ubBfr);   // (not both in one picture; still, it only types: nothing is erased under the letters)
+	// still after two paused pictures: one into each buffer, with the frozen objects
+	if(!s_isPaused) s_ubPauseStill = 0;
 	else if(s_ubPauseStill < 2) ++s_ubPauseStill;
 
 	copProcessBlocks();

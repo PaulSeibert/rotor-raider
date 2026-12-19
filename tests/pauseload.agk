@@ -1,0 +1,12 @@
+# A paused picture costs less than a frame (SPEC 9.1): by Ember Flats' first factory, an AA gun
+# under the pause's lines, it took 101-116% before the fix (dropped=0 all the same: the meter
+# rounds), so the next picture was drawn into the buffer on show. Six seconds paused.
+# (expect-max-load reads the whole log, the bombing on the way here too: the perf lines from the
+# pause on are checked instead; the first of them also holds up to 49 play frames before P)
+start-at pausefactory
+key 0x19
+wait 300
+expect-serial "AGK paused"
+expect-no-serial "AGK paused[\s\S]*maxload=(9[5-9]|[1-9][0-9][0-9])"
+expect-no-serial "AGK paused[\s\S]*dropped=[1-9]"
+expect-no-serial "AGK ERR"

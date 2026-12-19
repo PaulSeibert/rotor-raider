@@ -497,6 +497,25 @@ it (flying south), can sit on PAUSED and hide a letter: the key line stays whole
 pause comes in the first pictures of a play (it is typed by the game's frame counter, which a pause stops). No limit, tuning or
 byte of game code changed by this pass.
 
+**Pause fix (2026-12-19, amiga-hw; headless vAmiga, WinUAE not run).** Cause of (1), measured: by Ember Flats' first factory a
+paused picture took 101-116% of a frame (35-49% in play there; `dropped=0` all the same: the meter rounds a frame under 150% to
+none), so the next picture was drawn into the buffer on show and its erase, BOBs and letters were seen half done. A pause turns on
+the message lines' upkeep, which play never runs: `msgCover` walked all 27 lines per BOB, and the letters each BOB crossed were
+redrawn every picture (objectsQueue 22%, msgUpdate 8%, drawChar 7%, agkTextSet 3% of a profile with 1500 paused frames). The rules now:
+- **A pause holds still.** Its first two pictures draw the frozen objects into both buffers; from the third on a paused picture
+  does no erase, no BOBs and no minimap (nothing in it changes; the erase lists are kept for the resume). The pause's two lines are
+  laid out then, two pictures (40 ms) after P, and typed over what's there: no BOB is erased under them, so no letter is redrawn.
+  A paused picture there now costs 14-15% of a frame (`tests/pauseload.agk`).
+- `msgCover` looks only at the lines with letters (it walked all 27 per BOB).
+- **Where the lines go:** under the gunship (y 136 and 148) unless its sprites cover them, then above it (104 and 116), else lower
+  (170 and 190), chosen when P is pressed. Sprites are in front of the text, so this is the way to keep PAUSED whole.
+- While paused, the HUD's message line types every picture (a line caught mid-word is finished), and dusk does not fall.
+
+Proof: `tests/pausefactory.agk`, eight paused pictures in a row with the A and E of PAUSED and the M of `M:` in pen `$FEC`. Red on
+the build before (13 of 24 pixel checks fail; the eight pictures are five different images), green after (eight identical pictures,
+goldens recorded on all four profiles in one call); `tests/pauseload.agk` (from a checkpoint before P, six seconds paused: no perf
+line from P on with a frame at 95% or more; red before: 108% average, 111% worst; after: 14-15%).
+
 **Deferred (nothing loosened):** items 1 and 4 wait for a content decision (a mode or per-theatre section: Paul) and, for
 item 4, an assembly patch (amiga-hw). Items 2, 3 and 6 need nothing.
 
@@ -732,6 +751,7 @@ disk is writable and keys are held in real time.)
 
 | version | date | change |
 |---|---|---|
+| v1.10 | 2026-12-19 | pause fix (section 9.1): a paused picture holds still once laid out (it took over 100% of a frame by an AA gun, so PAUSED flickered); PAUSED moves off the gunship; the HUD line finishes and dusk stops while paused. `tests/pausefactory.agk`. No limit or tuning changed |
 | v1.9 | 2026-12-15 | the PAUSED line proved over land and in every theatre (section 9.1 proof pass): three new scenarios with goldens, two display findings recorded and handed to amiga-hw; no game change |
 | v1.8 | 2026-12-14 | music lane audit of the Pinball Fantasies apply-next items 1-6 (section 9.1): five of six are done, content or hardware; a PAUSED line in play (item 5 gap). No change to the music, the channel policy or any limit |
 | v1.7 | 2026-11-24 | bug fix, no design change (found by the kit's survey after Rotor Rescue's HQ sound bug, then measured): with no song in the air a pile of effects (4 at once) took the rotor's Paula channel 0 for good; the rotor is now claimed in ptplayer as a looped effect. Section 9 "Rotor channel claim"; debug keys Ctrl+L then F/G/V/N; `tests/chanclaim.agk`, `tests/chanclaimfly.agk`, `sound/tools/check_rotor_back.py` |
