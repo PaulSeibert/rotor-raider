@@ -924,6 +924,8 @@ static void rotorOwn(UBYTE isOwn) {
 }
 
 static UBYTE s_isPaused;
+static UBYTE s_ubPauseLine;   // the first of the pause's two message lines (pauseLineFor)
+static UBYTE s_ubPauseStill;  // paused pictures in a row drawn whole with nothing to type (2: leave it)
 
 __attribute__((noinline)) static void rotorUpdate(void) {
 	if(!s_pRotorWave) return;
@@ -1160,8 +1162,11 @@ static void msgCover(UBYTE ubBfr, WORD x, WORD y, UWORD ubW, UBYTE ubH) {
 	WORD c0 = (WORD)(((x - FB_X0) & ~15) >> 3), c1 = (WORD)((x - FB_X0 + ubW + 15) >> 3);
 	if(c0 < 0) c0 = 0;
 	if(c1 > MSG_LEN - 1) c1 = MSG_LEN - 1;
-	for(UBYTE l = 0; l < MSG_LINES; ++l) {
-		if((s_pMsgText[ubBfr] & (1UL << l)) && y < s_pMsgY[l] + 8 && y + ubH > s_pMsgY[l]) {
+	// only the lines with letters, a shift by one a line (a variable 32-bit shift for each of the
+	// 27 lines, per BOB, made objectsQueue 22% of a paused run by a factory: SPEC 9.1)
+	ULONG ulText = s_pMsgText[ubBfr];
+	for(UBYTE l = 0; ulText; ++l, ulText >>= 1) {
+		if((ulText & 1) && y < s_pMsgY[l] + 8 && y + ubH > s_pMsgY[l]) {
 			for(WORD c = c0; c <= c1; ++c) s_pMsgCover[ubBfr][l][c >> 5] |= 1UL << (c & 31);
 		}
 	}
@@ -1228,6 +1233,19 @@ __attribute__((noinline, optimize("Os"))) static void scoreRow(char *szOut, UBYT
 	hiRow(szOut, &s_sGame.table, i, i == s_sGame.newRank, logicReachedWord(s->reached), szX);
 }
 
+// The pause's two lines: under the gunship (lines 2-3, y 136-156) unless its sprites are there
+// (they're in front of the text: the camera lags it flying south, and PAUSED read PA_SED); then
+// above it (0-1, y 104-124), else lower down (4-5, y 170-198). 32 rows can't reach all three.
+static UBYTE pauseLineFor(const tGame *g) {
+	WORD wTop = (WORD)(g->chop.y - g->camY - 16), wBottom = (WORD)(wTop + ART_CHOPPER_H);
+	static const UBYTE pFirst[3] = {2, 0, 4};
+	for(UBYTE i = 0; i < 3; ++i) {
+		UBYTE l = pFirst[i];
+		if(wBottom <= s_pMsgY[l] || wTop >= s_pMsgY[l + 1] + 9) return l;
+	}
+	return 2;
+}
+
 // What the lines say changes rarely: its key, and they're laid out only when it changes. The
 // hall of fame, the initials and the card have their own (the initials' blink: every picture).
 static UWORD msgKey(const tGame *g, UBYTE ubBfr) {
@@ -1237,7 +1255,7 @@ static UWORD msgKey(const tGame *g, UBYTE ubBfr) {
 		case GS_ENTRY: return (UWORD)(0x7000 | (g->frame & 0xFFF));
 		default: return (UWORD)(g->state << 12 | g->steer << 4 | g->theatre << 2 |
 			(g->state == GS_TITLE ? ((g->frame >> 5) & 1) | (titleCreditsPage(g) << 1) : 0) |
-			(g->state == GS_PLAY && s_isPaused));   // (the pause's two lines, SPEC 9.1)
+			(g->state == GS_PLAY && s_isPaused ? 1 | s_ubPauseLine << 8 : 0));   // (the pause's two lines, SPEC 9.1)
 	}
 }
 
@@ -1344,8 +1362,8 @@ __attribute__((noinline)) static void msgPrepare(UBYTE ubBfr) {
 		case GS_PLAY:
 			// P: the picture stops, and says so (the keys are SPEC 9 / 9.1)
 			if(s_isPaused) {
-				pText[2] = "PAUSED";
-				pText[3] = "P: CONTINUE   M: MUSIC ON/OFF";
+				pText[s_ubPauseLine] = "PAUSED";
+				pText[s_ubPauseLine + 1] = "P: CONTINUE   M: MUSIC ON/OFF";
 			}
 			break;
 		default:
@@ -1788,7 +1806,9 @@ __attribute__((noinline)) static void hudUpdate(UBYTE ubBfr) {
 		for(UBYTE c = 0; c <= HUD_LEN; ++c) pT[c] = szLine[c];
 		pPending[ubBfr] |= (UBYTE)(1 << l);
 	}
-	if(pPending[ubBfr] && !(g->frame & 2)) {
+	// (typed two pictures in four by the game's frame counter; a pause stops that counter, so
+	// while paused every picture types: a line caught mid-word by P is finished, SPEC 9.1)
+	if(pPending[ubBfr] && (!(g->frame & 2) || s_isPaused)) {
 		s_isHudTyping = 1;
 		UBYTE ubBudget = HUD_TYPE_PER_FRAME;
 		for(UBYTE l = 1; l <= HUD_LINES && ubBudget; ++l) {
@@ -2290,6 +2310,7 @@ void genericProcess(void) {
 	}
 	if((s_ubKeysLatched & KL_PAUSE) && s_sGame.state == GS_PLAY) {
 		s_isPaused = !s_isPaused;
+		if(s_isPaused) s_ubPauseLine = pauseLineFor(&s_sGame);
 		agkPrint(s_isPaused ? "AGK paused\n" : "AGK resumed\n");   // (tests/initials.agk: typing P in the entry mustn't)
 	}
 	if(s_ubKeysLatched & KL_MUSIC) {
@@ -2301,12 +2322,20 @@ void genericProcess(void) {
 	skillKeys();
 	if(s_sGame.wantTheatre != 0xFF) theatreLoad(s_sGame.wantTheatre);
 	UBYTE ubBfr = backBuffer();
+	// A pause whose lines are laid out in both buffers changes nothing on screen: after one whole
+	// picture of each buffer with nothing left to type, the play area is left as it is - no erase,
+	// no BOBs, no letters redrawn over them. Before, a paused picture by a factory took 101-116% of
+	// a frame (more than play), so the next one was drawn into the buffer on show and PAUSED, the
+	// shadow and the M of M: came and went (SPEC 9.1, tests/pausefactory.agk)
+	UBYTE isStill = s_isPaused && s_ubPauseStill >= 2;
 	hudUpdate(ubBfr);
-	erasesQueue(ubBfr);
+	if(isStill) agkBlitqReset();
+	else erasesQueue(ubBfr);
 	if(mmCardWiping(&s_sGame.card)) cardClear(ubBfr, mmCardWipeStrip(&s_sGame.card));
 	else if(s_pCardLit[ubBfr] && s_sGame.state != GS_CARD) cardClear(ubBfr, 0xFF);
 	// a buffer every 8 frames is plenty for a map (and not while the HUD types)
-	UBYTE isMini = !((s_sGame.frame >> 1) & 3) && !s_isHudTyping;
+	// (paused, the frame counter stops: on a minimap frame it drew every picture; still, not at all)
+	UBYTE isMini = !((s_sGame.frame >> 1) & 3) && !s_isHudTyping && !isStill;
 	if(isMini) miniQueue(ubBfr);
 	msgPrepare(ubBfr);
 	WORD wCamX = s_sGame.camX, wCamY = s_sGame.camY;
@@ -2334,11 +2363,11 @@ void genericProcess(void) {
 	s_sGame.ubDirty = (UBYTE)(ubDirty - ubNow);
 	s_uwTilesDrawn = scrollUpdate(&s_sGame.map, s_sGame.camX, s_sGame.camY);
 	scrollDrainFor(uwDx > uwDy ? uwDx : uwDy);
-	objectsQueue(ubBfr);
+	if(!isStill) objectsQueue(ubBfr);   // (its erase lists stay: the BOBs are still there for the resume)
 	agkBlitqPoll();
 	chopperUpdate(ubBfr);
 	rotorUpdate();
-	if(s_sGame.state == GS_PLAY && s_uwDuskClock < 0xFFFF) ++s_uwDuskClock;
+	if(s_sGame.state == GS_PLAY && !s_isPaused && s_uwDuskClock < 0xFFFF) ++s_uwDuskClock;   // (a pause stops the dusk too)
 	else if(s_sGame.state == GS_TITLE) s_uwDuskClock = 0;
 	duskUpdate();
 	copperBuild(ubBfr);
@@ -2346,7 +2375,10 @@ void genericProcess(void) {
 	agkBlitqFinish();
 	if(isMini) miniUpdate(ubBfr);
 	if(s_sGame.state == GS_CARD && !s_pCardLit[ubBfr] && s_sGame.wantTheatre == 0xFF && !mmCardWiping(&s_sGame.card)) cardShow(ubBfr);
-	else msgUpdate(ubBfr);   // (not both in one picture)
+	else if(!isStill) msgUpdate(ubBfr);   // (not both in one picture)
+	// still: both buffers drawn whole once with nothing left to type (this one now; the other the picture before)
+	if(!s_isPaused || s_pMsgPending[0] || s_pMsgPending[1]) s_ubPauseStill = 0;
+	else if(s_ubPauseStill < 2) ++s_ubPauseStill;
 
 	copProcessBlocks();
 	agkPerfEnd();

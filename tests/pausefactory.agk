@@ -1,0 +1,138 @@
+# The paused picture holds still beside an AA gun (SPEC 9.1): Ember Flats' first factory, a gun
+# under the M of M: and the gunship's shadow across PAUSED. Before the fix the paused picture took
+# 101-116% of a frame here (more than in play: msgCover's every-line walk per BOB), so the next
+# picture was drawn into the buffer on screen and PAUSED, the shadow and the M came and went.
+# Eight pictures in a row: every one must show the A and E of PAUSED and the M of M: (pen $FEC),
+# and all eight goldens are the same picture.
+wait-serial "AGK t0" 3000   # (the floppy loads run after the splash: seconds)
+wait 10
+press fire 2
+wait-serial "theatre loaded=0"
+wait 3
+press fire 1
+wait 24
+key 0x63
+key 0x28
+wait 5
+key 0x0A
+wait 30
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+press fire2 2
+wait 40
+press fire2 2
+wait 40
+press fire2 2
+wait 60
+wait-serial "state=3" 900
+wait 60
+wait-serial "theatre loaded=1" 600
+wait 60
+press fire 1
+wait 40
+key 0x63
+key 0x28
+wait 5
+key 0x09
+wait 20
+key 0x19
+wait 30
+wait 1
+screenshot p0
+expect-color p0 145 136 0xFEC
+expect-color p0 169 136 0xFEC
+expect-color p0 152 150 0xFEC
+wait 1
+screenshot p1
+expect-color p1 145 136 0xFEC
+expect-color p1 169 136 0xFEC
+expect-color p1 152 150 0xFEC
+wait 1
+screenshot p2
+expect-color p2 145 136 0xFEC
+expect-color p2 169 136 0xFEC
+expect-color p2 152 150 0xFEC
+wait 1
+screenshot p3
+expect-color p3 145 136 0xFEC
+expect-color p3 169 136 0xFEC
+expect-color p3 152 150 0xFEC
+wait 1
+screenshot p4
+expect-color p4 145 136 0xFEC
+expect-color p4 169 136 0xFEC
+expect-color p4 152 150 0xFEC
+wait 1
+screenshot p5
+expect-color p5 145 136 0xFEC
+expect-color p5 169 136 0xFEC
+expect-color p5 152 150 0xFEC
+wait 1
+screenshot p6
+expect-color p6 145 136 0xFEC
+expect-color p6 169 136 0xFEC
+expect-color p6 152 150 0xFEC
+wait 1
+screenshot p7
+expect-color p7 145 136 0xFEC
+expect-color p7 169 136 0xFEC
+expect-color p7 152 150 0xFEC
+expect-no-serial "AGK ERR"
